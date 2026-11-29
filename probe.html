@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bundle Config Probe</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #0F1218; color: #ECE8E1; font: 13px/1.5 Inter, Arial, sans-serif; }
+  #wrap { padding: 12px; }
+  h1 { font-size: 15px; margin: 0 0 8px; color: #C8A25D; border-bottom: 1px solid #C8A25D; padding-bottom: 4px; }
+  pre { white-space: pre-wrap; word-break: break-all; background: #171C25; padding: 8px; margin: 0; color: #ECE8E1; }
+  .ok { color: #7FBF8A; } .bad { color: #D96C6C; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>Bundle Config Probe</h1>
+  <pre id="out">Waiting for Jotform...</pre>
+</div>
+
+<script src="https://js.jotform.com/JotFormCustomWidget.min.js"></script>
+<script>
+(function () {
+  var report = { time: new Date().toISOString(), results: {} };
+  var out = document.getElementById('out');
+
+  function safe(name, fn) {
+    try { report.results[name] = fn(); }
+    catch (e) { report.results[name] = 'ERROR: ' + e.message; }
+  }
+
+  function render() {
+    var formId = report.results.formIdGuess || '(not found)';
+    out.textContent =
+      'FORM ID GUESS: ' + formId + '\n\n' + JSON.stringify(report, null, 2);
+  }
+
+  function findFormId() {
+    var sources = [];
+    var ready = report.results.readyEventData;
+    if (ready && typeof ready === 'object') {
+      ['formId', 'formID', 'form_id'].forEach(function (k) { if (ready[k]) sources.push('ready.' + k + '=' + ready[k]); });
+    }
+    var qs = report.results.queryString;
+    if (qs && typeof qs === 'object') {
+      Object.keys(qs).forEach(function (k) { if (/form/i.test(k)) sources.push('query.' + k + '=' + qs[k]); });
+    }
+    var rx = /\b(\d{15,17})\b/;
+    ['referrer', 'ancestorOrigins', 'windowName', 'href'].forEach(function (k) {
+      var v = JSON.stringify(report.results[k] || '');
+      var m = v.match(rx);
+      if (m) sources.push(k + ' contains ' + m[1]);
+    });
+    return sources.length ? sources.join(' | ') : null;
+  }
+
+  safe('href', function () { return location.href; });
+  safe('queryString', function () {
+    var o = {}, p = new URLSearchParams(location.search);
+    p.forEach(function (v, k) { o[k] = v; });
+    return o;
+  });
+  safe('referrer', function () { return document.referrer; });
+  safe('ancestorOrigins', function () { return location.ancestorOrigins ? Array.prototype.slice.call(location.ancestorOrigins) : 'n/a'; });
+  safe('windowName', function () { return window.name; });
+  safe('parentHref', function () { return window.parent.location.href; });
+  safe('jfFunctions', function () {
+    return window.JFCustomWidget ? Object.keys(window.JFCustomWidget) : 'JFCustomWidget missing';
+  });
+
+  function finish() {
+    report.results.formIdGuess = findFormId();
+    render();
+  }
+
+  if (window.JFCustomWidget) {
+    JFCustomWidget.subscribe('ready', function (data) {
+      report.results.readyEventData = data;
+      safe('widgetSettings', function () {
+        return ['formId', 'qid'].reduce(function (o, k) {
+          try { o[k] = JFCustomWidget.getWidgetSetting(k); } catch (e) { o[k] = 'ERROR'; }
+          return o;
+        }, {});
+      });
+      finish();
+    });
+    JFCustomWidget.subscribe('submit', function () {
+      JFCustomWidget.sendSubmit({ valid: true, value: 'probe-ok' });
+    });
+  } else {
+    report.results.note = 'JotForm widget library did not load (expected when opened outside a form).';
+  }
+  finish();
+})();
+</script>
+</body>
+</html>
