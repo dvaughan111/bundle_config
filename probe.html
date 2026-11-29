@@ -33,6 +33,11 @@
     var formId = report.results.formIdGuess || '(not found)';
     out.textContent =
       'FORM ID GUESS: ' + formId + '\n\n' + JSON.stringify(report, null, 2);
+    try {
+      if (window.JFCustomWidget && JFCustomWidget.requestFrameResize) {
+        JFCustomWidget.requestFrameResize({ height: Math.max(document.body.scrollHeight, 200) });
+      }
+    } catch (e) {}
   }
 
   function findFormId() {
